@@ -1,0 +1,12 @@
+[project]
+name = "funding-arb-monitor"
+version = "0.1.0"
+description = "只读加密货币期现套利监控与模拟验证工具"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+funding-arb-monitor = "funding_arb_monitor.cli:main"
+
+[tool.unittest]
+start-dir = "tests"
