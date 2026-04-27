@@ -7,6 +7,7 @@ from .collector import CollectOptions, run_collect
 from .config import DEFAULT_DB_PATH, parse_symbols
 from .db import connect, init_db, latest_opportunities
 from .doctor import run_doctor
+from .report import run_daily_report
 from .safety import scan_for_forbidden_terms
 from .simulator import SimOptions, run_simulation
 from .timeutil import fmt_ms
@@ -42,6 +43,10 @@ def build_parser() -> argparse.ArgumentParser:
     sim.add_argument("--seed", type=int, default=42, help="随机种子")
     sim.add_argument("--min-net-bps", type=float, default=0.0, help="参与模拟的最低净收益 bps")
     sim.add_argument("--limit", type=int, default=1000, help="最多模拟多少条机会")
+
+    report = sub.add_parser("daily-report", help="生成指定日期的扫描统计日报")
+    report.add_argument("--date", default=None, help="统计日期，格式 YYYY-MM-DD，默认今天")
+    report.add_argument("--min-net-bps", type=float, default=0.0, help="过滤统计使用的净收益阈值 bps")
 
     sub.add_parser("safety-scan", help="扫描代码中是否出现真实交易高风险调用名")
     return parser
@@ -83,6 +88,8 @@ def main(argv: list[str] | None = None) -> None:
             f"模拟完成：run_id={summary.run_id}, 交易数={summary.trade_count}, "
             f"总PnL={summary.total_pnl_usdt:.4f} USDT, 平均实现={summary.avg_realized_bps:.2f} bps"
         )
+    elif args.command == "daily-report":
+        run_daily_report(args.db, date_text=args.date, min_net_bps=args.min_net_bps)
     elif args.command == "safety-scan":
         root = Path(__file__).resolve().parent.parent
         findings = scan_for_forbidden_terms(root)

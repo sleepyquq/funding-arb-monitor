@@ -35,6 +35,7 @@ python -m funding_arb_monitor safety-scan
 - 负资金费率：只记录观察，不模拟借币做空现货
 - 数据库：SQLite
 - 默认数据库路径：`data\funding_arb_monitor.sqlite3`
+- 日报命令：`python -m funding_arb_monitor daily-report`
 
 ## 环境要求
 
@@ -128,7 +129,42 @@ python -m funding_arb_monitor opportunities
 
 注意：`可执行=是` 仍然只是模拟条件成立，不代表程序会真实下单。
 
-### 6. 运行模拟交易
+### 6. 生成统计日报
+
+```powershell
+python -m funding_arb_monitor daily-report
+```
+
+日报默认统计本机本地日期的“今天”，包含：
+
+- 今日扫描次数
+- 正资金费次数
+- 非正资金费次数
+- 满足开仓条件次数
+- 被手续费过滤次数
+- 被波动过滤次数
+- 最高资金费率
+- 平均资金费率
+
+回看指定日期：
+
+```powershell
+python -m funding_arb_monitor daily-report --date 2026-04-28
+```
+
+调整过滤口径中的最低净收益阈值：
+
+```powershell
+python -m funding_arb_monitor daily-report --min-net-bps 2
+```
+
+统计口径：
+
+- 今日扫描次数来自 `opportunity_snapshots`，当天每次机会计算记为一次扫描。
+- 被手续费过滤表示正资金费样本在扣除手续费后未达到净收益阈值。
+- 被波动过滤表示正资金费样本扣费后达标，但扣除波动/滑点缓冲后未达标。
+
+### 7. 运行模拟交易
 
 ```powershell
 python -m funding_arb_monitor simulate
@@ -160,6 +196,7 @@ python -m funding_arb_monitor --help
 ```powershell
 python -m funding_arb_monitor collect --help
 python -m funding_arb_monitor simulate --help
+python -m funding_arb_monitor daily-report --help
 ```
 
 ### 指定数据库路径
@@ -168,6 +205,7 @@ python -m funding_arb_monitor simulate --help
 python -m funding_arb_monitor --db data\test.sqlite3 doctor
 python -m funding_arb_monitor --db data\test.sqlite3 collect --duration-seconds 600
 python -m funding_arb_monitor --db data\test.sqlite3 opportunities
+python -m funding_arb_monitor --db data\test.sqlite3 daily-report
 python -m funding_arb_monitor --db data\test.sqlite3 simulate
 ```
 
@@ -368,6 +406,12 @@ python -m funding_arb_monitor collect
 
 ```powershell
 python -m funding_arb_monitor opportunities
+```
+
+生成日报：
+
+```powershell
+python -m funding_arb_monitor daily-report
 ```
 
 模拟验证：
