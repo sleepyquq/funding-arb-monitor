@@ -100,6 +100,9 @@ def run_collect(options: CollectOptions) -> None:
         stop_event.set()
         for thread in threads:
             thread.join(timeout=2.0)
+        flushed = drain_remaining_ticks(conn, tick_queue, max_items=options.max_drain_items)
+        if flushed:
+            print(f"退出前已补写剩余 WebSocket 行情 {flushed} 条。")
         conn.close()
         print("采集器已停止。")
 
@@ -182,6 +185,19 @@ def drain_tick_queue(conn, tick_queue: queue.Queue[MarketTick], max_items: int =
             break
         ticks.append(tick)
     return insert_market_ticks(conn, ticks)
+
+
+def drain_remaining_ticks(
+    conn,
+    tick_queue: queue.Queue[MarketTick],
+    max_items: int = 10000,
+) -> int:
+    total = 0
+    while True:
+        count = drain_tick_queue(conn, tick_queue, max_items=max_items)
+        if count == 0:
+            return total
+        total += count
 
 
 def print_status(conn, tick_count: int, snapshot_count: int) -> None:
