@@ -22,6 +22,7 @@ from .db import (
 )
 from .exchanges import ExchangeAdapter, all_adapters
 from .models import MarketTick
+from .net import configure_proxy_env
 from .opportunity import calculate_opportunity
 from .timeutil import fmt_ms, now_ms
 from .ws_client import SimpleWebSocket
@@ -40,9 +41,11 @@ class CollectOptions:
     min_net_bps: float = 0.0
     max_drain_items: int = 10000
     snapshot_interval_seconds: float = 5.0
+    proxy_url: str | None = None
 
 
 def run_collect(options: CollectOptions) -> None:
+    configure_proxy_env(options.proxy_url)
     conn = connect(options.db_path)
     init_db(conn)
     adapters = all_adapters()
@@ -60,7 +63,7 @@ def run_collect(options: CollectOptions) -> None:
     refresh_funding(conn, adapters, options.symbols)
 
     if options.use_websocket:
-        threads = start_websocket_threads(options.symbols, tick_queue, stop_event)
+        threads = start_websocket_threads(options.symbols, tick_queue, stop_event, options.proxy_url)
         print(f"已启动 {len(threads)} 个 WebSocket 线程；REST 会继续作为兜底轮询。")
     else:
         print("已禁用 WebSocket，仅使用 REST 轮询。")
@@ -220,23 +223,24 @@ def start_websocket_threads(
     symbols: tuple[str, ...],
     tick_queue: queue.Queue[MarketTick],
     stop_event: threading.Event,
+    proxy_url: str | None = None,
 ) -> list[threading.Thread]:
     workers = [
         threading.Thread(
             target=_binance_ws_worker,
-            args=("spot", symbols, tick_queue, stop_event),
+            args=("spot", symbols, tick_queue, stop_event, proxy_url),
             daemon=True,
             name="binance-spot-ws",
         ),
         threading.Thread(
             target=_binance_ws_worker,
-            args=("perp", symbols, tick_queue, stop_event),
+            args=("perp", symbols, tick_queue, stop_event, proxy_url),
             daemon=True,
             name="binance-perp-ws",
         ),
         threading.Thread(
             target=_okx_ws_worker,
-            args=(symbols, tick_queue, stop_event),
+            args=(symbols, tick_queue, stop_event, proxy_url),
             daemon=True,
             name="okx-public-ws",
         ),
@@ -251,6 +255,7 @@ def _binance_ws_worker(
     symbols: tuple[str, ...],
     tick_queue: queue.Queue[MarketTick],
     stop_event: threading.Event,
+    proxy_url: str | None = None,
 ) -> None:
     streams = "/".join(f"{binance_symbol(symbol).lower()}@bookTicker" for symbol in symbols)
     if market_type == "spot":
@@ -258,7 +263,7 @@ def _binance_ws_worker(
     else:
         url = f"wss://fstream.binance.com/stream?streams={streams}"
     while not stop_event.is_set():
-        ws = SimpleWebSocket(url, timeout=15.0)
+        ws = SimpleWebSocket(url, timeout=15.0, proxy_url=proxy_url)
         try:
             ws.connect()
             while not stop_event.is_set():
@@ -302,6 +307,7 @@ def _okx_ws_worker(
     symbols: tuple[str, ...],
     tick_queue: queue.Queue[MarketTick],
     stop_event: threading.Event,
+    proxy_url: str | None = None,
 ) -> None:
     url = "wss://ws.okx.com:8443/ws/v5/public"
     args = []
@@ -309,7 +315,7 @@ def _okx_ws_worker(
         args.append({"channel": "tickers", "instId": okx_spot_inst_id(symbol)})
         args.append({"channel": "tickers", "instId": okx_swap_inst_id(symbol)})
     while not stop_event.is_set():
-        ws = SimpleWebSocket(url, timeout=15.0)
+        ws = SimpleWebSocket(url, timeout=15.0, proxy_url=proxy_url)
         try:
             ws.connect()
             ws.send_json({"op": "subscribe", "args": args})

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import socket
 import urllib.error
 import urllib.request
@@ -11,6 +12,15 @@ USER_AGENT = "funding-arb-monitor/0.1 readonly-market-data"
 
 class NetworkError(RuntimeError):
     pass
+
+
+def configure_proxy_env(proxy_url: str | None) -> None:
+    if not proxy_url:
+        return
+    os.environ["HTTP_PROXY"] = proxy_url
+    os.environ["HTTPS_PROXY"] = proxy_url
+    os.environ["ALL_PROXY"] = proxy_url
+    os.environ.setdefault("NO_PROXY", "localhost,127.0.0.1,::1")
 
 
 def http_json(url: str, timeout: float = 10.0) -> object:

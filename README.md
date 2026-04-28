@@ -99,6 +99,14 @@ python -m funding_arb_monitor doctor
 
 只有 `doctor` 通过后，才建议开始长时间采集。
 
+如果不想开启 TUN 模式，可以直接让程序走本地 HTTP 代理。例如代理端口是 `7897`：
+
+```powershell
+python -m funding_arb_monitor doctor --proxy http://127.0.0.1:7897
+```
+
+`--proxy` 会同时用于 REST 公开 API 和 WebSocket 连接。WebSocket 使用 HTTP CONNECT 隧道。
+
 ### 4. 试采集 10 分钟
 
 ```powershell
@@ -112,6 +120,12 @@ python -m funding_arb_monitor collect --duration-seconds 600
 - 定期刷新资金费率
 - 按固定间隔自动计算机会快照
 - 将数据写入 SQLite
+
+通过本地代理采集：
+
+```powershell
+python -m funding_arb_monitor collect --proxy http://127.0.0.1:7897
+```
 
 ### 5. 查看机会
 
@@ -203,7 +217,9 @@ python -m funding_arb_monitor daily-report --help
 
 ```powershell
 python -m funding_arb_monitor --db data\test.sqlite3 doctor
+python -m funding_arb_monitor --db data\test.sqlite3 doctor --proxy http://127.0.0.1:7897
 python -m funding_arb_monitor --db data\test.sqlite3 collect --duration-seconds 600
+python -m funding_arb_monitor --db data\test.sqlite3 collect --proxy http://127.0.0.1:7897
 python -m funding_arb_monitor --db data\test.sqlite3 opportunities
 python -m funding_arb_monitor --db data\test.sqlite3 daily-report
 python -m funding_arb_monitor --db data\test.sqlite3 simulate
@@ -221,6 +237,12 @@ python -m funding_arb_monitor collect --symbols BTC,ETH,SOL
 
 ```powershell
 python -m funding_arb_monitor collect --duration-seconds 600 --no-websocket
+```
+
+不开 TUN 但要保留 WebSocket 数据时，优先使用代理参数：
+
+```powershell
+python -m funding_arb_monitor collect --proxy http://127.0.0.1:7897
 ```
 
 ### 调整采集间隔
@@ -367,6 +389,19 @@ netsh winsock reset
 ```
 
 执行后通常需要重启电脑。
+
+如果浏览器或代理软件可用，但程序直连 WebSocket 失败，可以用本地 HTTP 代理：
+
+```powershell
+python -m funding_arb_monitor doctor --proxy http://127.0.0.1:7897
+python -m funding_arb_monitor collect --proxy http://127.0.0.1:7897
+```
+
+也可以先单独测试代理端口：
+
+```powershell
+curl.exe -x http://127.0.0.1:7897 "https://www.okx.com/api/v5/market/ticker?instId=BTC-USDT"
+```
 
 ## Git 版本管理
 

@@ -7,7 +7,7 @@ import os
 import socket
 import ssl
 import struct
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 
 
 class WebSocketProtocolError(RuntimeError):
@@ -15,9 +15,10 @@ class WebSocketProtocolError(RuntimeError):
 
 
 class SimpleWebSocket:
-    def __init__(self, url: str, timeout: float = 10.0) -> None:
+    def __init__(self, url: str, timeout: float = 10.0, proxy_url: str | None = None) -> None:
         self.url = url
         self.timeout = timeout
+        self.proxy_url = proxy_url
         self.sock: socket.socket | None = None
 
     def connect(self) -> None:
@@ -28,7 +29,7 @@ class SimpleWebSocket:
         if not host:
             raise WebSocketProtocolError("WebSocket URL 缺少 host")
         port = parsed.port or (443 if parsed.scheme == "wss" else 80)
-        raw = socket.create_connection((host, port), timeout=self.timeout)
+        raw = self._create_tcp_tunnel(host, port)
         if parsed.scheme == "wss":
             ctx = ssl.create_default_context()
             raw = ctx.wrap_socket(raw, server_hostname=host)
@@ -58,6 +59,45 @@ class SimpleWebSocket:
         if expected.lower() not in response.lower():
             raise WebSocketProtocolError("WebSocket 握手校验失败")
         self.sock = raw
+
+    def _create_tcp_tunnel(self, host: str, port: int) -> socket.socket:
+        if not self.proxy_url:
+            return socket.create_connection((host, port), timeout=self.timeout)
+
+        proxy = urlparse(self.proxy_url)
+        if proxy.scheme not in {"http", "https"}:
+            raise WebSocketProtocolError("WebSocket 代理目前只支持 http/https 代理")
+        proxy_host = proxy.hostname
+        if not proxy_host:
+            raise WebSocketProtocolError("代理 URL 缺少 host")
+        proxy_port = proxy.port or (443 if proxy.scheme == "https" else 80)
+        raw = socket.create_connection((proxy_host, proxy_port), timeout=self.timeout)
+        if proxy.scheme == "https":
+            ctx = ssl.create_default_context()
+            raw = ctx.wrap_socket(raw, server_hostname=proxy_host)
+        raw.settimeout(self.timeout)
+        self._send_connect_request(raw, host, port, proxy)
+        return raw
+
+    def _send_connect_request(self, sock: socket.socket, host: str, port: int, proxy) -> None:
+        target = f"{host}:{port}"
+        headers = [
+            f"CONNECT {target} HTTP/1.1",
+            f"Host: {target}",
+            "Proxy-Connection: Keep-Alive",
+            "User-Agent: funding-arb-monitor/0.1 readonly-market-data",
+        ]
+        if proxy.username:
+            username = unquote(proxy.username)
+            password = unquote(proxy.password or "")
+            token = base64.b64encode(f"{username}:{password}".encode("utf-8")).decode("ascii")
+            headers.append(f"Proxy-Authorization: Basic {token}")
+        headers.extend(["", ""])
+        sock.sendall("\r\n".join(headers).encode("ascii"))
+        response = self._read_http_header(sock)
+        status = response.split("\r\n", 1)[0]
+        if " 200 " not in status:
+            raise WebSocketProtocolError(f"代理 CONNECT 失败: {status}")
 
     def _read_http_header(self, sock: socket.socket) -> str:
         chunks: list[bytes] = []

@@ -4,7 +4,7 @@ from pathlib import Path
 
 from .db import connect, init_db
 from .models import CheckResult
-from .net import check_dns, http_json
+from .net import check_dns, configure_proxy_env, http_json
 from .ws_client import SimpleWebSocket
 
 
@@ -31,7 +31,12 @@ WS_ENDPOINTS = (
 )
 
 
-def run_doctor(db_path: str, timeout: float = 10.0) -> list[CheckResult]:
+def run_doctor(
+    db_path: str,
+    timeout: float = 10.0,
+    proxy_url: str | None = None,
+) -> list[CheckResult]:
+    configure_proxy_env(proxy_url)
     results: list[CheckResult] = []
     results.append(_check_sqlite(db_path))
     for host in DNS_HOSTS:
@@ -39,7 +44,7 @@ def run_doctor(db_path: str, timeout: float = 10.0) -> list[CheckResult]:
     for name, url in HTTP_ENDPOINTS:
         results.append(_check_http(name, url, timeout))
     for name, url in WS_ENDPOINTS:
-        results.append(_check_ws(name, url, timeout))
+        results.append(_check_ws(name, url, timeout, proxy_url))
     print_doctor_results(results)
     return results
 
@@ -74,8 +79,8 @@ def _check_http(name: str, url: str, timeout: float) -> CheckResult:
         return CheckResult(name, False, str(exc))
 
 
-def _check_ws(name: str, url: str, timeout: float) -> CheckResult:
-    ws = SimpleWebSocket(url, timeout=timeout)
+def _check_ws(name: str, url: str, timeout: float, proxy_url: str | None = None) -> CheckResult:
+    ws = SimpleWebSocket(url, timeout=timeout, proxy_url=proxy_url)
     try:
         ws.connect()
         if "OKX" in name:

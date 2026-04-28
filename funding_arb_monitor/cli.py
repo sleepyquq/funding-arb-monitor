@@ -23,6 +23,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     doctor = sub.add_parser("doctor", help="诊断网络、公开 API 和 SQLite")
     doctor.add_argument("--timeout", type=float, default=10.0, help="单项网络超时秒数")
+    doctor.add_argument("--proxy", default=None, help="HTTP 代理地址，例如 http://127.0.0.1:7897")
 
     collect = sub.add_parser("collect", help="启动只读行情采集")
     collect.add_argument("--symbols", default=None, help="逗号分隔币种，默认 BTC,ETH,SOL,BNB,XRP")
@@ -35,6 +36,7 @@ def build_parser() -> argparse.ArgumentParser:
     collect.add_argument("--min-net-bps", type=float, default=0.0, help="可执行净收益阈值 bps")
     collect.add_argument("--max-drain-items", type=int, default=10000, help="每个循环最多批量写入多少条 WebSocket 行情")
     collect.add_argument("--snapshot-interval-seconds", type=float, default=5.0, help="机会快照计算间隔")
+    collect.add_argument("--proxy", default=None, help="HTTP 代理地址，例如 http://127.0.0.1:7897")
 
     opp = sub.add_parser("opportunities", help="展示最新机会快照")
     opp.add_argument("--limit", type=int, default=20, help="展示条数")
@@ -58,7 +60,7 @@ def main(argv: list[str] | None = None) -> None:
     parser = build_parser()
     args = parser.parse_args(argv)
     if args.command == "doctor":
-        run_doctor(args.db, timeout=args.timeout)
+        run_doctor(args.db, timeout=args.timeout, proxy_url=args.proxy)
     elif args.command == "collect":
         run_collect(
             CollectOptions(
@@ -73,6 +75,7 @@ def main(argv: list[str] | None = None) -> None:
                 min_net_bps=args.min_net_bps,
                 max_drain_items=args.max_drain_items,
                 snapshot_interval_seconds=args.snapshot_interval_seconds,
+                proxy_url=args.proxy,
             )
         )
     elif args.command == "opportunities":
