@@ -1,7 +1,7 @@
 [project]
 name = "funding-arb-monitor"
 version = "0.1.0"
-description = "只读加密货币期现套利监控与模拟验证工具"
+description = "只读资金费率套利研究器与风控过滤器"
 requires-python = ">=3.11"
 dependencies = []
 
