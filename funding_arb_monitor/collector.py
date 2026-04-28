@@ -13,9 +13,8 @@ from .db import (
     get_instrument_spec,
     init_db,
     insert_funding_rate,
-    insert_market_tick,
     insert_market_ticks,
-    insert_opportunity,
+    insert_opportunities,
     latest_funding_rate,
     latest_market_tick,
     latest_opportunities,
@@ -39,6 +38,8 @@ class CollectOptions:
     notional_usdt: float = 1000.0
     slippage_buffer_bps: float = 8.0
     min_net_bps: float = 0.0
+    max_drain_items: int = 10000
+    snapshot_interval_seconds: float = 5.0
 
 
 def run_collect(options: CollectOptions) -> None:
@@ -67,6 +68,7 @@ def run_collect(options: CollectOptions) -> None:
     started = time.monotonic()
     last_rest_poll = 0.0
     last_funding_poll = 0.0
+    last_snapshot = 0.0
     last_print = 0.0
     try:
         while True:
@@ -74,7 +76,7 @@ def run_collect(options: CollectOptions) -> None:
             if options.duration_seconds is not None and elapsed >= options.duration_seconds:
                 break
 
-            drained = drain_tick_queue(conn, tick_queue, max_items=500)
+            drained = drain_tick_queue(conn, tick_queue, max_items=options.max_drain_items)
             now = time.monotonic()
             if now - last_rest_poll >= options.poll_interval_seconds:
                 rest_count = poll_rest_ticks(conn, adapters, options.symbols)
@@ -85,7 +87,11 @@ def run_collect(options: CollectOptions) -> None:
                 refresh_funding(conn, adapters, options.symbols)
                 last_funding_poll = now
 
-            snapshot_count = calculate_all_opportunities(conn, adapters, options.symbols, risk)
+            if now - last_snapshot >= options.snapshot_interval_seconds:
+                snapshot_count = calculate_all_opportunities(conn, adapters, options.symbols, risk)
+                last_snapshot = now
+            else:
+                snapshot_count = 0
             if now - last_print >= max(5.0, options.poll_interval_seconds):
                 print_status(conn, drained + rest_count, snapshot_count)
                 last_print = now
@@ -143,7 +149,7 @@ def calculate_all_opportunities(
     symbols: tuple[str, ...],
     risk: RiskConfig,
 ) -> int:
-    count = 0
+    snapshots = []
     for adapter in adapters:
         fees = EXCHANGE_FEES[adapter.name]
         for symbol in symbols:
@@ -163,23 +169,19 @@ def calculate_all_opportunities(
                 risk=risk,
                 perp_spec=perp_spec,
             )
-            insert_opportunity(conn, snapshot)
-            count += 1
-    return count
+            snapshots.append(snapshot)
+    return insert_opportunities(conn, snapshots)
 
 
 def drain_tick_queue(conn, tick_queue: queue.Queue[MarketTick], max_items: int = 500) -> int:
-    count = 0
-    while count < max_items:
+    ticks: list[MarketTick] = []
+    while len(ticks) < max_items:
         try:
             tick = tick_queue.get_nowait()
         except queue.Empty:
             break
-        insert_market_tick(conn, tick)
-        count += 1
-    if count:
-        conn.commit()
-    return count
+        ticks.append(tick)
+    return insert_market_ticks(conn, ticks)
 
 
 def print_status(conn, tick_count: int, snapshot_count: int) -> None:

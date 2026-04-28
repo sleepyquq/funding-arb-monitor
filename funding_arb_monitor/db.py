@@ -148,11 +148,32 @@ def insert_market_tick(conn: sqlite3.Connection, tick: MarketTick) -> None:
 
 
 def insert_market_ticks(conn: sqlite3.Connection, ticks: Iterable[MarketTick]) -> int:
-    count = 0
-    for tick in ticks:
-        insert_market_tick(conn, tick)
-        count += 1
+    rows = [
+        (
+            tick.exchange,
+            tick.symbol,
+            tick.market_type,
+            tick.bid_price,
+            tick.bid_qty,
+            tick.ask_price,
+            tick.ask_qty,
+            tick.exchange_ts_ms,
+            tick.received_ts_ms,
+            tick.raw_json,
+        )
+        for tick in ticks
+    ]
+    count = len(rows)
     if count:
+        conn.executemany(
+            """
+            INSERT INTO market_ticks (
+                exchange, symbol, market_type, bid_price, bid_qty, ask_price, ask_qty,
+                exchange_ts_ms, received_ts_ms, raw_json
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            rows,
+        )
         conn.commit()
     return count
 
@@ -244,6 +265,47 @@ def insert_opportunity(conn: sqlite3.Connection, item: OpportunitySnapshot) -> i
     )
     conn.commit()
     return int(cur.lastrowid)
+
+
+def insert_opportunities(conn: sqlite3.Connection, items: Iterable[OpportunitySnapshot]) -> int:
+    rows = [
+        (
+            item.exchange,
+            item.symbol,
+            item.observed_ts_ms,
+            item.spot_ask,
+            item.spot_ask_qty,
+            item.perp_bid,
+            item.perp_bid_qty,
+            item.funding_rate,
+            item.gross_basis_bps,
+            item.funding_bps,
+            item.fee_bps,
+            item.slippage_bps,
+            item.net_bps,
+            item.notional_usdt,
+            item.spot_depth_usdt,
+            item.perp_depth_usdt,
+            int(item.is_executable),
+            item.reason,
+        )
+        for item in items
+    ]
+    count = len(rows)
+    if count:
+        conn.executemany(
+            """
+            INSERT INTO opportunity_snapshots (
+                exchange, symbol, observed_ts_ms, spot_ask, spot_ask_qty, perp_bid,
+                perp_bid_qty, funding_rate, gross_basis_bps, funding_bps, fee_bps,
+                slippage_bps, net_bps, notional_usdt, spot_depth_usdt, perp_depth_usdt,
+                is_executable, reason
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            rows,
+        )
+        conn.commit()
+    return count
 
 
 def latest_market_tick(

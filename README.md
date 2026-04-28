@@ -110,7 +110,7 @@ python -m funding_arb_monitor collect --duration-seconds 600
 - 优先使用 WebSocket 采集 BBO 最优买卖价和挂单量
 - 用 REST 作为兜底轮询
 - 定期刷新资金费率
-- 自动计算机会快照
+- 按固定间隔自动计算机会快照
 - 将数据写入 SQLite
 
 ### 5. 查看机会
@@ -226,13 +226,30 @@ python -m funding_arb_monitor collect --duration-seconds 600 --no-websocket
 ### 调整采集间隔
 
 ```powershell
-python -m funding_arb_monitor collect --interval-seconds 5 --funding-interval-seconds 60
+python -m funding_arb_monitor collect --interval-seconds 5 --funding-interval-seconds 60 --snapshot-interval-seconds 5
 ```
 
 参数含义：
 
 - `--interval-seconds`：REST 兜底行情轮询间隔
 - `--funding-interval-seconds`：资金费率刷新间隔
+- `--snapshot-interval-seconds`：机会快照计算间隔，只影响机会统计，不影响 WebSocket 行情入库
+
+### 调整批量写库强度
+
+```powershell
+python -m funding_arb_monitor collect --max-drain-items 10000
+```
+
+`--max-drain-items` 表示每个主循环最多从 WebSocket 队列里取出多少条行情并批量写入 SQLite。
+
+如果内存持续上涨，说明写库速度仍然跟不上推送速度，可以尝试增大：
+
+```powershell
+python -m funding_arb_monitor collect --max-drain-items 20000
+```
+
+这个参数不会主动丢弃行情，只是提高单轮批量写入上限。
 
 ### 调整机会计算参数
 
@@ -262,6 +279,8 @@ python -m funding_arb_monitor collect
 cd E:\Aaaovo\Documents\studydoc\gzq\funding-arb-monitor
 python -m funding_arb_monitor opportunities
 ```
+
+如果更新了程序，需要先停止旧采集进程，再重新运行 `collect`。只要仍然使用同一个数据库路径，重启后会继续追加到原来的 SQLite 数据库；停机期间的实时行情不会自动补采。
 
 ## 数据库表说明
 

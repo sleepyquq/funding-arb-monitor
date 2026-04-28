@@ -33,6 +33,8 @@ def build_parser() -> argparse.ArgumentParser:
     collect.add_argument("--notional-usdt", type=float, default=1000.0, help="机会评估名义本金")
     collect.add_argument("--slippage-bps", type=float, default=8.0, help="保守滑点缓冲 bps")
     collect.add_argument("--min-net-bps", type=float, default=0.0, help="可执行净收益阈值 bps")
+    collect.add_argument("--max-drain-items", type=int, default=10000, help="每个循环最多批量写入多少条 WebSocket 行情")
+    collect.add_argument("--snapshot-interval-seconds", type=float, default=5.0, help="机会快照计算间隔")
 
     opp = sub.add_parser("opportunities", help="展示最新机会快照")
     opp.add_argument("--limit", type=int, default=20, help="展示条数")
@@ -69,6 +71,8 @@ def main(argv: list[str] | None = None) -> None:
                 notional_usdt=args.notional_usdt,
                 slippage_buffer_bps=args.slippage_bps,
                 min_net_bps=args.min_net_bps,
+                max_drain_items=args.max_drain_items,
+                snapshot_interval_seconds=args.snapshot_interval_seconds,
             )
         )
     elif args.command == "opportunities":
